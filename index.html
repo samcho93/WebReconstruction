@@ -194,8 +194,9 @@ $("file").addEventListener("change", async e => {
 const normUrl = u => { try { const x=new URL(u); return (x.host.replace(/^www\./,"")+x.pathname.replace(/\/+$/,"")+x.search).toLowerCase(); } catch(e){ return String(u||"").toLowerCase(); } };
 
 async function callClaude({system, user, useTools, maxTokens, label}) {
-  const key = $("key").value.trim();
+  const key = $("key").value.replace(/[\s\u200b-\u200f\ufeff]/g,"");
   if (!key) throw new Error("API 키가 필요합니다.");
+  if (!/^[\x21-\x7e]+$/.test(key)) throw new Error("API 키에 한글·전각 문자 등 올바르지 않은 문자가 있습니다. 한/영 키를 영문으로 두고, console.anthropic.com에서 복사한 키(sk-ant-…)를 다시 붙여넣으세요.");
   const model = $("model").value.trim() || "claude-sonnet-5-5";
   let tools = useTools ? [
     {type:"web_search_20250305", name:"web_search", max_uses:20},
@@ -336,7 +337,7 @@ $("run").addEventListener("click", async () => {
   if (!region) return log("지역을 입력하세요.", true);
   $("log").innerHTML = ""; $("run").disabled = true; $("save").disabled = true;
   try {
-    if ($("remember").checked) localStorage.setItem("rd_key",$("key").value.trim()); else localStorage.removeItem("rd_key");
+    if ($("remember").checked) localStorage.setItem("rd_key",$("key").value.replace(/\s/g,"")); else localStorage.removeItem("rd_key");
   } catch(e){}
   try {
     const p1 = officialPrompt(region);
