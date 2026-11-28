@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>재건축·재개발 공시정보 분석기</title>
+<style>
+:root{
+  color-scheme: light;
+  --bg:#f6f7f9; --surface:#ffffff; --line:#e3e5e9; --grid:#eceef1;
+  --text:#191919; --text2:#666666;
+  --seq:#257de0; --seq-soft:#cfe3fa;
+  --s1:#257de0; --s2:#f47230; --s3:#00b894;
+  --ok:#008a17; --warn:#b97800; --bad:#c62828;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    color-scheme: dark;
+    --bg:#101112; --surface:#191919; --line:#2c2e31; --grid:#26282b;
+    --text:#efefef; --text2:#9c9c9c;
+    --seq:#338ced; --seq-soft:#1d3856;
+    --s1:#338ced; --s2:#e76624; --s3:#00a888;
+    --ok:#0aac23; --warn:#d28e05; --bad:#eb6263;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 -apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif}
+header{padding:20px 20px 4px;max-width:1100px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--text2);font-size:13px}
+main{max-width:1100px;margin:0 auto;padding:12px 20px 60px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
+.card h2{font-size:16px;margin:0 0 10px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:flex;flex-direction:column;font-size:12px;color:var(--text2);gap:4px}
+input,select,button{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+input[type=text],input[type=password],input[type=search]{min-width:220px}
+button{cursor:pointer}
+button.primary{background:var(--seq);border-color:var(--seq);color:#fff;font-weight:600}
+button:disabled{opacity:.5;cursor:wait}
+.chk{flex-direction:row;align-items:center;gap:6px;font-size:13px;color:var(--text)}
+.chk input{min-width:0}
+#log{font-size:13px;color:var(--text2);white-space:pre-wrap;max-height:180px;overflow:auto;margin-top:10px}
+.err{color:var(--bad)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.kpi b{display:block;font-size:26px;line-height:1.2}
+.kpi span{font-size:12px;color:var(--text2)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.bar{display:grid;grid-template-columns:130px 1fr 44px;gap:8px;align-items:center;margin:5px 0;font-size:13px}
+.bar .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar .tr{background:var(--grid);border-radius:0 4px 4px 0;height:16px}
+.bar .fl{height:16px;border-radius:0 4px 4px 0;min-width:2px}
+.bar .v{text-align:right;font-variant-numeric:tabular-nums}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--text2);margin-bottom:6px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+.cols{display:flex;align-items:end;gap:3px;height:120px;border-bottom:1px solid var(--line);padding-top:6px}
+.cols div{flex:1;background:var(--seq);border-radius:4px 4px 0 0;min-height:2px;position:relative}
+.cols div:hover{opacity:.8}
+.axis{display:flex;gap:3px;font-size:10px;color:var(--text2)}
+.axis span{flex:1;text-align:center;overflow:hidden}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--text2);font-weight:600;position:sticky;top:0;background:var(--surface)}
+.tw{overflow:auto;max-height:520px}
+.tag{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;border:1px solid var(--line);white-space:nowrap}
+.t-ok{color:var(--ok);border-color:var(--ok)} .t-warn{color:var(--warn);border-color:var(--warn)} .t-bad{color:var(--bad);border-color:var(--bad)}
+a{color:var(--seq)}
+.news{padding:10px 0;border-bottom:1px solid var(--line)}
+.news:last-child{border:0}
+.news .m{font-size:12px;color:var(--text2)}
+.quote{font-size:12px;color:var(--text2);margin-top:3px}
+.note{font-size:12px;color:var(--text2)}
+ul.plain{margin:6px 0 0;padding-left:18px}
+#tip{position:fixed;pointer-events:none;background:var(--text);color:var(--bg);padding:5px 8px;border-radius:6px;font-size:12px;display:none;z-index:9;max-width:260px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>재건축·재개발 공시정보 분석기</h1>
+  <div class="sub">지자체 등 공식 사이트에서 Claude가 웹검색·열람으로 찾은 자료만 표시합니다. 근거 URL이 없거나 실제 열람되지 않은 항목은 "미검증"으로 분리하며, 찾지 못한 값은 비워 둡니다.</div>
+</header>
+<main>
+
+<section class="card">
+  <h2>1. 설정</h2>
+  <div class="row">
+    <label>Claude API 키
+      <input type="password" id="key" placeholder="sk-ant-..." autocomplete="off">
+    </label>
+    <label>모델
+      <input type="text" id="model" value="claude-sonnet-5-5">
+    </label>
+    <label>JSON 열기 (설정 또는 저장된 결과)
+      <input type="file" id="file" accept=".json,application/json">
+    </label>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <label class="chk"><input type="checkbox" id="remember"> 이 브라우저에 API 키 저장(localStorage)</label>
+  </div>
+  <div class="note" style="margin-top:6px">JSON 파일에 <code>{"api_key":"sk-ant-..."}</code> 형태가 있으면 키로, <code>projects</code> 배열이 있는 저장 결과면 바로 시각화합니다. 키는 브라우저에서 api.anthropic.com으로만 전송됩니다. 공용 PC에서는 저장하지 마세요.</div>
+</section>
+
+<section class="card">
+  <h2>2. 지역 조회</h2>
+  <div class="row">
+    <label>지역 (시 단위)
+      <input type="text" id="region" placeholder="경기도 광명시" value="경기도 광명시">
+    </label>
+    <label class="chk"><input type="checkbox" id="doNews" checked> 신문기사 포함</label>
+    <label class="chk"><input type="checkbox" id="doAI" checked> AI 분석 요약</label>
+    <button class="primary" id="run">수집·분석 시작</button>
+    <button id="save" disabled>결과 JSON 저장</button>
+  </div>
+  <div id="log"></div>
+</section>
+
+<div id="out" class="hidden">
+  <section class="card"><h2>요약</h2><div class="kpis" id="kpis"></div><div id="ai" style="margin-top:12px"></div></section>
+  <div class="grid2">
+    <section class="card"><h2>추진 단계별 사업장 수</h2><div id="cStage"></div></section>
+    <section class="card"><h2>유형별 · 동별</h2><div id="cType"></div><div id="cDong" style="margin-top:14px"></div></section>
+  </div>
+  <section class="card"><h2>고시·공고 일자 분포 (월별)</h2><div id="cTime"></div></section>
+  <section class="card">
+    <h2>사업장 목록</h2>
+    <div class="row" style="margin-bottom:8px">
+      <label>검색<input type="search" id="q" placeholder="사업명·동"></label>
+      <label>유형<select id="fType"><option value="">전체</option></select></label>
+      <label>단계<select id="fStage"><option value="">전체</option></select></label>
+      <label class="chk"><input type="checkbox" id="onlyOk" checked> 근거 검증된 항목만</label>
+    </div>
+    <div class="tw"><table><thead><tr><th>사업명</th><th>유형</th><th>동</th><th>단계</th><th>세대수</th><th>고시·공고</th><th>근거</th></tr></thead><tbody id="tb"></tbody></table></div>
+    <div class="note" id="tbNote" style="margin-top:6px"></div>
+  </section>
+  <section class="card"><h2>신문기사</h2><div id="news"></div></section>
+  <section class="card"><h2>참고한 공식 사이트 · 찾지 못한 정보</h2><div id="meta"></div></section>
+</div>
+</main>
+<div id="tip"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : "";
+const STAGES = ["준비(안전진단·기본계획)","정비구역 지정","추진위원회 승인","조합설립인가","사업시행인가","관리처분인가","이주·철거","착공","준공·이전고시","해제·취소","미확인"];
+let DATA = null;       // {region, queried_at, official:{...}, news:[...], ai:[...], retrieved:[...]}
+
+/* ---------- 설정 / 키 ---------- */
+try { const k = localStorage.getItem("rd_key"); if (k) { $("key").value = k; $("remember").checked = true; } } catch(e){}
+function log(msg, isErr){ const d=$("log"); d.innerHTML += (isErr?'<span class="err">':'<span>')+esc(msg)+"</span>\n"; d.scrollTop=d.scrollHeight; }
+
+$("file").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    const key = j.api_key || j.apiKey || j.ANTHROPIC_API_KEY;
+    if (key) { $("key").value = key; log("JSON에서 API 키를 읽었습니다."); }
+    if (j.model) $("model").value = j.model;
+    if (Array.isArray(j.projects) || (j.official && Array.isArray(j.official.projects))) {
+      DATA = j.official ? j : { region:j.region, queried_at:j.queried_at, official:j, news:j.news||[], ai:[], retrieved:j.retrieved||[] };
+      if (DATA.region) $("region").value = DATA.region;
+      render(); log("저장된 결과를 불러왔습니다: " + (DATA.region||""));
+    } else if (!key) log("인식 가능한 항목(api_key 또는 projects)이 없는 JSON입니다.", true);
+  } catch(err){ log("JSON 읽기 실패: "+err.message, true); }
+});
+
+/* ---------- Claude 호출 ---------- */
+const normUrl = u => { try { const x=new URL(u); return (x.host.replace(/^www\./,"")+x.pathname.replace(/\/+$/,"")+x.search).toLowerCase(); } catch(e){ return String(u||"").toLowerCase(); } };
+
+async function callClaude({system, user, useTools, maxTokens, label}) {
+  const key = $("key").value.trim();
+  if (!key) throw new Error("API 키가 필요합니다.");
+  const model = $("model").value.trim() || "claude-sonnet-5-5";
+  let tools = useTools ? [
+    {type:"web_search_20250305", name:"web_search", max_uses:20},
+    {type:"web_fetch_20250910", name:"web_fetch", max_uses:15}
+  ] : undefined;
+  const messages = [{role:"user", content:user}];
+  const urls = new Set();
+  let finalText = "";
+  for (let i=0; i<8; i++) {
+    const body = {model, max_tokens:maxTokens, system, messages};
+    if (tools) body.tools = tools;
+    const headers = {"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"};
+    if (tools && tools.some(t=>t.name==="web_fetch")) headers["anthropic-beta"]="web-fetch-2025-09-10";
+    log(`${label}: 요청 ${i+1}회차…`);
+    let res = await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers,body:JSON.stringify(body)});
+    let data = await res.json().catch(()=>({}));
+    if (!res.ok && tools && tools.some(t=>t.name==="web_fetch") && res.status===400) {
+      log("web_fetch 도구를 사용할 수 없어 웹검색만으로 재시도합니다.");
+      tools = tools.filter(t=>t.name!=="web_fetch"); i--; continue;
+    }
+    if (!res.ok) throw new Error((data.error && data.error.message) || ("HTTP "+res.status));
+    for (const b of data.content||[]) {
+      if (b.type==="web_search_tool_result" && Array.isArray(b.content)) b.content.forEach(r=>r.url&&urls.add(normUrl(r.url)));
+      if (b.type==="web_fetch_tool_result" && b.content && b.content.url) urls.add(normUrl(b.content.url));
+      if (b.type==="text" && Array.isArray(b.citations)) b.citations.forEach(c=>c.url&&urls.add(normUrl(c.url)));
+    }
+    finalText = (data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
+    if (data.stop_reason==="pause_turn") { messages.push({role:"assistant", content:data.content}); continue; }
+    if (data.stop_reason==="max_tokens") log(label+": 출력이 길이 제한에 걸렸습니다. 결과가 일부 잘렸을 수 있습니다.", true);
+    break;
+  }
+  return {text:finalText, urls:[...urls]};
+}
+
+function parseJson(text){
+  let m = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  let s = m ? m[1] : text;
+  const a = s.indexOf("{"), b = s.lastIndexOf("}");
+  if (a<0||b<a) throw new Error("JSON 응답을 찾지 못했습니다.");
+  return JSON.parse(s.slice(a,b+1));
+}
+
+/* ---------- 프롬프트 ---------- */
+const RULES = `절대 규칙:
+- 실제로 검색·열람한 페이지에서 확인된 사실만 기록한다. 추정·보충·기억에 의한 값 생성 금지.
+- 확인하지 못한 필드는 null로 둔다. 찾지 못한 정보는 not_found에 한국어로 적는다.
+- 모든 항목에는 실제로 열람한 페이지의 source_url을 넣고, 그 페이지 원문에서 근거가 된 짧은 구절을 quote에 그대로 옮긴다(30자 이내 발췌).
+- 출력은 JSON 하나만, 설명 문장 금지.`;
+
+function officialPrompt(region){ return {
+ system: "너는 한국 도시정비사업(재건축·재개발·가로주택정비 등) 공시자료 조사원이다.\n"+RULES,
+ user: `조사 지역: ${region}
+
+해당 시(市)의 재건축·재개발 등 정비사업 현황을 지자체 공식 사이트 위주로 조사하라.
+우선 출처: ${region} 시청 홈페이지의 고시·공고, 도시계획·주택과 정비사업 안내, 해당 광역지자체(도)의 정비사업 정보, 도시정비 관련 공공 포털(go.kr, or.kr 도메인). 언론·블로그는 이 조사의 출처로 쓰지 마라.
+수집 대상: 정비구역 지정·변경, 추진위원회 승인, 조합설립인가, 사업시행인가, 관리처분계획인가, 이주·철거, 착공, 준공 관련 고시·공고와 사업장별 현황.
+
+다음 JSON 스키마로만 답하라:
+{
+ "region": "${region}",
+ "official_sites": [{"name":"", "url":""}],
+ "projects": [{
+   "name":"사업장/구역 이름",
+   "type":"재건축|재개발|가로주택정비|기타",
+   "dong":"동/지역 또는 null",
+   "stage":"준비(안전진단·기본계획)|정비구역 지정|추진위원회 승인|조합설립인가|사업시행인가|관리처분인가|이주·철거|착공|준공·이전고시|해제·취소|미확인",
+   "stage_detail":"원문 표현 또는 null",
+   "households": 숫자 또는 null,
+   "area_m2": 숫자 또는 null,
+   "notice_title":"고시·공고 제목 또는 null",
+   "notice_date":"YYYY-MM-DD 또는 YYYY-MM 또는 null",
+   "source_name":"출처 기관/게시판명",
+   "source_url":"열람한 페이지 URL",
+   "quote":"근거 구절",
+   "note":"특이사항 또는 null"
+ }],
+ "not_found": ["찾지 못한 정보 설명"]
+}`};}
+
+function newsPrompt(region){ return {
+ system: "너는 한국 지역 부동산 뉴스 조사원이다.\n"+RULES.replace("지자체 공식 사이트 위주로","")+"\n- 기사 URL은 검색 결과에서 실제로 나온 것만 쓴다. 날짜·매체를 모르면 null.",
+ user: `지역: ${region}
+최근 1년 이내 이 시(市)의 재건축·재개발·정비사업 관련 신문기사를 검색하라(예: "${region} 재건축", "${region} 재개발", "${region} 정비구역"). 다양한 매체에서 최대 15건.
+JSON으로만 답하라:
+{"articles":[{"title":"","outlet":"매체명 또는 null","date":"YYYY-MM-DD 또는 null","url":"","summary":"기사에서 확인된 내용만 1~2문장","project":"관련 사업장 이름 또는 null"}],"not_found":[""]}`};}
+
+function aiPrompt(region, facts){ return {
+ system: "너는 데이터 분석가다. 주어진 JSON에 있는 내용과 집계값만 근거로 쓴다. 외부 지식·추정으로 사실을 추가하지 마라. 자료가 부족하면 부족하다고 쓴다.",
+ user: `지역: ${region}
+아래는 공식 자료에서 수집·검증된 사업장 목록과 집계다.
+${JSON.stringify(facts)}
+
+이 자료에서 말할 수 있는 핵심 관찰 4~6개와, 자료의 한계(결측·미검증 등) 2~3개를 JSON으로만 답하라. 각 항목은 한국어 1~2문장, 숫자는 위 자료에 있는 값만 사용.
+{"insights":["..."],"caveats":["..."]}`};}
+
+/* ---------- 실행 ---------- */
+$("run").addEventListener("click", async () => {
+  const region = $("region").value.trim();
+  if (!region) return log("지역을 입력하세요.", true);
+  $("log").innerHTML = ""; $("run").disabled = true; $("save").disabled = true;
+  try {
+    if ($("remember").checked) localStorage.setItem("rd_key",$("key").value.trim()); else localStorage.removeItem("rd_key");
+  } catch(e){}
+  try {
+    const p1 = officialPrompt(region);
+    const r1 = await callClaude({...p1, useTools:true, maxTokens:16000, label:"공식 자료 조사"});
+    let official; try { official = parseJson(r1.text); } catch(e){ log("공식 자료 응답 파싱 실패: "+e.message, true); log(r1.text.slice(0,500)); throw e; }
+    let retrieved = r1.urls, news = [], newsNF = [];
+    DATA = {region, queried_at:new Date().toISOString(), official, news, newsNotFound:newsNF, ai:null, retrieved};
+    render();
+    if ($("doNews").checked) {
+      const p2 = newsPrompt(region);
+      const r2 = await callClaude({...p2, useTools:true, maxTokens:8000, label:"신문기사 조사"});
+      try { const nj = parseJson(r2.text); DATA.news = nj.articles||[]; DATA.newsNotFound = nj.not_found||[]; } catch(e){ log("기사 응답 파싱 실패: "+e.message, true); }
+      DATA.retrieved = [...new Set([...retrieved, ...r2.urls])];
+      render();
+    }
+    if ($("doAI").checked) {
+      const facts = buildFacts(DATA);
+      if (facts.verified_projects.length) {
+        const p3 = aiPrompt(region, facts);
+        const r3 = await callClaude({...p3, useTools:false, maxTokens:2000, label:"분석 요약"});
+        try { DATA.ai = parseJson(r3.text); } catch(e){ log("분석 응답 파싱 실패: "+e.message, true); }
+        render();
+      } else log("검증된 사업장이 없어 AI 분석 요약을 건너뜁니다.");
+    }
+    log("완료.");
+    $("save").disabled = false;
+  } catch(err){ log("오류: "+err.message, true); }
+  finally { $("run").disabled = false; }
+});
+
+$("save").addEventListener("click", () => {
+  if (!DATA) return;
+  const blob = new Blob([JSON.stringify(DATA,null,2)],{type:"application/json"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = `정비사업_${(DATA.region||"result").replace(/\s+/g,"_")}_${new Date().toISOString().slice(0,10)}.json`; a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+/* ---------- 데이터 처리 ---------- */
+const isOfficialHost = u => { try { const h=new URL(u).hostname; return /\.(go|or)\.kr$/i.test(h); } catch(e){ return false; } };
+function normStage(s){
+  s = String(s||"");
+  if (STAGES.includes(s)) return s;
+  if (/해제|취소|폐지/.test(s)) return "해제·취소";
+  if (/준공|이전고시|입주/.test(s)) return "준공·이전고시";
+  if (/착공/.test(s)) return "착공";
+  if (/이주|철거/.test(s)) return "이주·철거";
+  if (/관리처분/.test(s)) return "관리처분인가";
+  if (/사업시행/.test(s)) return "사업시행인가";
+  if (/조합\s*설립/.test(s)) return "조합설립인가";
+  if (/추진위/.test(s)) return "추진위원회 승인";
+  if (/정비구역|구역\s*지정|지정/.test(s)) return "정비구역 지정";
+  if (/안전진단|기본계획|예비|후보|계획/.test(s)) return "준비(안전진단·기본계획)";
+  return "미확인";
+}
+function normType(t){ t=String(t||""); return /재건축/.test(t)?"재건축":/재개발/.test(t)?"재개발":/가로/.test(t)?"가로주택정비":"기타"; }
+function projects(){
+  const set = new Set((DATA.retrieved||[]).map(normUrl));
+  return ((DATA.official && DATA.official.projects)||[]).map(p=>{
+    const url = safeUrl(p.source_url);
+    const retrieved = !!url && set.has(normUrl(url));
+    const official = !!url && isOfficialHost(url);
+    const hasEvidence = !!url && !!p.quote;
+    // 저장본에 retrieved 정보가 없으면 URL+발췌 존재 여부만으로 판정하되 표시로 구분
+    const noLog = set.size===0;
+    const ok = hasEvidence && (retrieved || noLog);
+    return {...p, _stage:normStage(p.stage), _type:normType(p.type), _url:url, _retrieved:retrieved, _official:official, _ok:ok, _noLog:noLog};
+  });
+}
+function count(arr, f){ const m=new Map(); arr.forEach(x=>{const k=f(x)||"미확인"; m.set(k,(m.get(k)||0)+1);}); return m; }
+function buildFacts(D){
+  const ps = projects().filter(p=>p._ok);
+  return {
+    verified_projects: ps.map(p=>({name:p.name,type:p._type,dong:p.dong||null,stage:p._stage,households:p.households??null,notice_date:p.notice_date||null})),
+    counts_by_stage: Object.fromEntries(count(ps,p=>p._stage)),
+    counts_by_type: Object.fromEntries(count(ps,p=>p._type)),
+    counts_by_dong: Object.fromEntries(count(ps,p=>p.dong)),
+    unverified_count: projects().filter(p=>!p._ok).length,
+    not_found: (D.official&&D.official.not_found)||[]
+  };
+}
+
+/* ---------- 렌더링 ---------- */
+const tip = $("tip");
+function bindTip(root){
+  root.querySelectorAll("[data-tip]").forEach(el=>{
+    el.addEventListener("mousemove",e=>{ tip.textContent=el.dataset.tip; tip.style.display="block"; tip.style.left=Math.min(e.clientX+12,innerWidth-270)+"px"; tip.style.top=(e.clientY+14)+"px"; });
+    el.addEventListener("mouseleave",()=>tip.style.display="none");
+  });
+}
+function barChart(entries, color, total){
+  if (!entries.length) return '<div class="note">표시할 데이터가 없습니다.</div>';
+  const max = Math.max(...entries.map(e=>e[1]),1);
+  return entries.map(([k,v])=>`<div class="bar" data-tip="${esc(k)}: ${v}건${total?` (${Math.round(v/total*100)}%)`:""}"><div class="nm" title="${esc(k)}">${esc(k)}</div><div class="tr"><div class="fl" style="width:${v/max*100}%;background:${color(k)}"></div></div><div class="v">${v}</div></div>`).join("");
+}
+const TYPE_COLOR = {"재건축":"var(--s1)","재개발":"var(--s2)","가로주택정비":"var(--s3)","기타":"var(--text2)"};
+
+function render(){
+  if (!DATA) return;
+  $("out").classList.remove("hidden");
+  const all = projects();
+  const ok = all.filter(p=>p._ok);
+  const unv = all.length - ok.length;
+  const hh = ok.map(p=>Number(p.households)).filter(n=>Number.isFinite(n) && n>0);
+  const officialN = ok.filter(p=>p._official).length;
+
+  $("kpis").innerHTML = [
+    [ok.length,"검증된 사업장"],
+    [unv,"미검증(근거 부족)"],
+    [hh.length? hh.reduce((a,b)=>a+b,0).toLocaleString():"–","세대수 합계(공개분 "+hh.length+"건)"],
+    [officialN+"/"+ok.length,"공공 도메인(go.kr·or.kr) 출처"],
+    [(DATA.news||[]).length,"신문기사"]
+  ].map(([b,s])=>`<div class="kpi"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+
+  const ai = DATA.ai;
+  $("ai").innerHTML = ai ? `<div class="note" style="margin-bottom:4px">AI 분석 (수집된 검증 자료만 근거)</div><ul class="plain">${(ai.insights||[]).map(t=>`<li>${esc(t)}</li>`).join("")}</ul>${(ai.caveats||[]).length?`<div class="note" style="margin-top:8px">한계</div><ul class="plain note">${ai.caveats.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`:""}` : "";
+
+  // 단계별 (순서 고정, 단일 색상)
+  const sc = count(ok,p=>p._stage);
+  $("cStage").innerHTML = barChart(STAGES.filter(s=>sc.has(s)).map(s=>[s,sc.get(s)]), ()=> "var(--seq)", ok.length);
+  // 유형별
+  const tc = count(ok,p=>p._type);
+  $("cType").innerHTML = `<div class="legend">${[...tc.keys()].map(k=>`<span><i style="background:${TYPE_COLOR[k]}"></i>${esc(k)}</span>`).join("")}</div>`+barChart([...tc.entries()].sort((a,b)=>b[1]-a[1]), k=>TYPE_COLOR[k], ok.length);
+  // 동별
+  const dc = [...count(ok.filter(p=>p.dong),p=>p.dong).entries()].sort((a,b)=>b[1]-a[1]).slice(0,10);
+  $("cDong").innerHTML = `<div class="note" style="margin-bottom:4px">동별 상위 ${dc.length}곳 (동 정보 공개분)</div>`+barChart(dc, ()=>"var(--seq)");
+  // 월별
+  const mc = count(ok.filter(p=>/^\d{4}-\d{2}/.test(p.notice_date||"")),p=>p.notice_date.slice(0,7));
+  const months = [...mc.keys()].sort();
+  $("cTime").innerHTML = months.length ? `<div class="cols">${months.map(m=>{const v=mc.get(m),mx=Math.max(...mc.values());return `<div style="height:${Math.max(v/mx*100,3)}%" data-tip="${m}: ${v}건"></div>`;}).join("")}</div><div class="axis">${months.map((m,i)=>`<span>${months.length>18 && i%3 ? "" : m.slice(2)}</span>`).join("")}</div><div class="note" style="margin-top:6px">고시일자가 확인된 ${[...mc.values()].reduce((a,b)=>a+b,0)}건 기준</div>` : '<div class="note">고시·공고 일자가 확인된 사업장이 없습니다.</div>';
+
+  // 필터 옵션
+  const fill = (sel, vals) => { const cur=sel.value; sel.innerHTML='<option value="">전체</option>'+vals.map(v=>`<option>${esc(v)}</option>`).join(""); sel.value=cur; };
+  fill($("fType"), [...new Set(all.map(p=>p._type))]);
+  fill($("fStage"), STAGES.filter(s=>all.some(p=>p._stage===s)));
+  renderTable();
+
+  // 뉴스
+  const nn = DATA.news||[];
+  const nset = new Set((DATA.retrieved||[]).map(normUrl));
+  $("news").innerHTML = nn.length ? nn.map(n=>{
+    const u=safeUrl(n.url); const vf = u && nset.has(normUrl(u));
+    return `<div class="news"><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a> ${vf?'<span class="tag t-ok">검색 확인</span>':'<span class="tag t-warn">미확인 링크</span>'}<div class="m">${esc(n.outlet||"매체 미상")} · ${esc(n.date||"날짜 미상")}${n.project?" · "+esc(n.project):""}</div><div>${esc(n.summary||"")}</div></div>`;
+  }).join("") : '<div class="note">'+($("doNews").checked||nn.length?"수집된 기사가 없습니다.":"신문기사 수집을 선택하지 않았습니다.")+"</div>";
+
+  // 메타
+  const sites = (DATA.official&&DATA.official.official_sites)||[];
+  const nf = [...((DATA.official&&DATA.official.not_found)||[]), ...(DATA.newsNotFound||[])];
+  $("meta").innerHTML = `<div class="note">조회 시각: ${esc(DATA.queried_at||"")} · 지역: ${esc(DATA.region||"")}</div>
+   <div style="margin-top:8px"><b>참고 사이트</b><ul class="plain">${sites.map(s=>`<li><a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${esc(s.name||s.url)}</a></li>`).join("")||"<li class='note'>없음</li>"}</ul></div>
+   <div style="margin-top:8px"><b>찾지 못한 정보</b><ul class="plain">${nf.map(t=>`<li>${esc(t)}</li>`).join("")||"<li class='note'>보고된 항목 없음</li>"}</ul></div>`;
+  bindTip($("out"));
+}
+
+function renderTable(){
+  if (!DATA) return;
+  const q=$("q").value.trim().toLowerCase(), ft=$("fType").value, fs=$("fStage").value, onlyOk=$("onlyOk").checked;
+  const rows = projects().filter(p=>(!onlyOk||p._ok) && (!ft||p._type===ft) && (!fs||p._stage===fs) && (!q||((p.name||"")+(p.dong||"")).toLowerCase().includes(q)));
+  $("tb").innerHTML = rows.map(p=>{
+    const badge = p._ok ? (p._noLog?'<span class="tag t-warn">저장본(재검증 불가)</span>':'<span class="tag t-ok">열람 확인</span>') : '<span class="tag t-bad">미검증</span>';
+    const off = p._official ? '<span class="tag t-ok">공공</span>' : (p._url?'<span class="tag t-warn">비공공 도메인</span>':'');
+    return `<tr><td>${esc(p.name)}${p.note?`<div class="note">${esc(p.note)}</div>`:""}</td><td>${esc(p._type)}</td><td>${esc(p.dong||"–")}</td><td>${esc(p._stage)}${p.stage_detail&&p.stage_detail!==p._stage?`<div class="note">${esc(p.stage_detail)}</div>`:""}</td><td>${p.households!=null?Number(p.households).toLocaleString():"–"}</td><td>${esc(p.notice_date||"–")}${p.notice_title?`<div class="note">${esc(p.notice_title)}</div>`:""}</td><td>${badge} ${off}<div>${p._url?`<a href="${esc(p._url)}" target="_blank" rel="noopener noreferrer">${esc(p.source_name||"원문")}</a>`:"–"}</div>${p.quote?`<div class="quote">“${esc(p.quote)}”</div>`:""}</td></tr>`;
+  }).join("") || '<tr><td colspan="7" class="note">조건에 맞는 사업장이 없습니다.</td></tr>';
+  $("tbNote").textContent = `${rows.length}건 표시 / 전체 ${projects().length}건`;
+  bindTip($("tb"));
+}
+["q","fType","fStage","onlyOk"].forEach(id=>$(id).addEventListener("input",renderTable));
+</script>
+</body>
+</html>
