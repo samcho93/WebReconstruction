@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>재건축·재개발 공시정보 분석기</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#257de0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="정비사업분석">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root{
   color-scheme: light;
@@ -161,6 +168,7 @@ ul.plain{margin:6px 0 0;padding-left:18px}
 </div>
 </main>
 <div id="tip"></div>
+<button id="install" class="primary noprint" style="position:fixed;right:14px;bottom:14px;display:none;z-index:8">앱 설치</button>
 
 <script>
 "use strict";
@@ -546,6 +554,12 @@ function renderTable(){
   bindTip($("tb"));
 }
 ["q","fType","fStage","onlyOk"].forEach(id=>$(id).addEventListener("input",renderTable));
+/* ---------- PWA ---------- */
+if ("serviceWorker" in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(()=>{});
+let deferredInstall=null;
+window.addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); deferredInstall=e; $("install").style.display="block"; });
+$("install").addEventListener("click",async()=>{ if(!deferredInstall) return; deferredInstall.prompt(); await deferredInstall.userChoice.catch(()=>{}); deferredInstall=null; $("install").style.display="none"; });
+window.addEventListener("appinstalled",()=>{ $("install").style.display="none"; });
 </script>
 </body>
 </html>
