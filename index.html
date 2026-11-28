@@ -74,6 +74,19 @@ a{color:var(--seq)}
 ul.plain{margin:6px 0 0;padding-left:18px}
 #tip{position:fixed;pointer-events:none;background:var(--text);color:var(--bg);padding:5px 8px;border-radius:6px;font-size:12px;display:none;z-index:9;max-width:260px}
 .hidden{display:none}
+.expand .tw{max-height:none!important;overflow:visible!important}
+#outHead{font-size:13px;color:var(--text2);margin:14px 0 0}
+@media print{
+  :root{color-scheme:light;--bg:#fff;--surface:#fff;--line:#d9dbdf;--grid:#eceef1;--text:#191919;--text2:#555;--seq:#257de0;--s1:#257de0;--s2:#f47230;--s3:#00b894}
+  header,.noprint,#log{display:none!important}
+  body{background:#fff}
+  main{max-width:none;padding:0}
+  .card{break-inside:avoid;border-radius:0}
+  .tw{max-height:none!important;overflow:visible!important}
+  th{position:static}
+  a{color:#191919}
+  @page{margin:12mm}
+}
 </style>
 </head>
 <body>
@@ -83,7 +96,7 @@ ul.plain{margin:6px 0 0;padding-left:18px}
 </header>
 <main>
 
-<section class="card">
+<section class="card noprint">
   <h2>1. 설정</h2>
   <div class="row">
     <label>Claude API 키
@@ -92,7 +105,7 @@ ul.plain{margin:6px 0 0;padding-left:18px}
     <label>모델
       <input type="text" id="model" value="claude-sonnet-5-5">
     </label>
-    <label>JSON 열기 (설정 또는 저장된 결과)
+    <label>저장된 JSON 열기 (결과 보기 / API 키)
       <input type="file" id="file" accept=".json,application/json">
     </label>
   </div>
@@ -102,7 +115,7 @@ ul.plain{margin:6px 0 0;padding-left:18px}
   <div class="note" style="margin-top:6px">JSON 파일에 <code>{"api_key":"sk-ant-..."}</code> 형태가 있으면 키로, <code>projects</code> 배열이 있는 저장 결과면 바로 시각화합니다. 키는 브라우저에서 api.anthropic.com으로만 전송됩니다. 공용 PC에서는 저장하지 마세요.</div>
 </section>
 
-<section class="card">
+<section class="card noprint">
   <h2>2. 지역 조회</h2>
   <div class="row">
     <label>지역 (시 단위)
@@ -112,11 +125,14 @@ ul.plain{margin:6px 0 0;padding-left:18px}
     <label class="chk"><input type="checkbox" id="doAI" checked> AI 분석 요약</label>
     <button class="primary" id="run">수집·분석 시작</button>
     <button id="save" disabled>결과 JSON 저장</button>
+    <button id="png" disabled>이미지(PNG) 저장</button>
+    <button id="pdf" disabled>PDF 저장</button>
   </div>
   <div id="log"></div>
 </section>
 
 <div id="out" class="hidden">
+  <div id="outHead"></div>
   <section class="card"><h2>요약</h2><div class="kpis" id="kpis"></div><div id="ai" style="margin-top:12px"></div></section>
   <div class="grid2">
     <section class="card"><h2>추진 단계별 사업장 수</h2><div id="cStage"></div></section>
@@ -313,6 +329,31 @@ $("save").addEventListener("click", () => {
   URL.revokeObjectURL(a.href);
 });
 
+/* ---------- 이미지 / PDF 저장 ---------- */
+const fname = ext => `정비사업_${(DATA.region||"result").replace(/\s+/g,"_")}_${new Date().toISOString().slice(0,10)}.${ext}`;
+function loadScript(src){ return new Promise((res,rej)=>{ if (window.html2canvas) return res(); const s=document.createElement("script"); s.src=src; s.onload=res; s.onerror=()=>rej(new Error("이미지 라이브러리를 불러오지 못했습니다(인터넷 연결 확인). PDF 저장을 대신 사용하세요.")); document.head.appendChild(s); }); }
+$("png").addEventListener("click", async () => {
+  if (!DATA) return;
+  const btn=$("png"); btn.disabled=true;
+  const out=$("out"), prevTitle=document.title;
+  try {
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
+    out.classList.add("expand");
+    const bg = getComputedStyle(document.body).backgroundColor;
+    const h = out.scrollHeight, scale = Math.max(0.5, Math.min(2, 16000/h));
+    const canvas = await html2canvas(out, {backgroundColor:bg, scale, useCORS:true, windowWidth:Math.max(1000,out.scrollWidth)});
+    const a=document.createElement("a"); a.href=canvas.toDataURL("image/png"); a.download=fname("png"); a.click();
+  } catch(err){ log("이미지 저장 실패: "+err.message, true); }
+  finally { out.classList.remove("expand"); document.title=prevTitle; btn.disabled=false; }
+});
+$("pdf").addEventListener("click", () => {
+  if (!DATA) return;
+  const prev=document.title; document.title=fname("pdf").replace(/\.pdf$/,"");
+  log("인쇄 창에서 대상을 'PDF로 저장'으로 선택하세요.");
+  window.addEventListener("afterprint",()=>{document.title=prev;},{once:true});
+  window.print();
+});
+
 /* ---------- 데이터 처리 ---------- */
 const isOfficialHost = u => { try { const h=new URL(u).hostname; return /\.(go|or)\.kr$/i.test(h); } catch(e){ return false; } };
 function normStage(s){
@@ -375,6 +416,8 @@ const TYPE_COLOR = {"재건축":"var(--s1)","재개발":"var(--s2)","가로주�
 function render(){
   if (!DATA) return;
   $("out").classList.remove("hidden");
+  ["save","png","pdf"].forEach(id=>$(id).disabled=false);
+  $("outHead").innerHTML = `<b style="font-size:18px;color:var(--text)">${esc(DATA.region||"")} 재건축·재개발 공시정보</b><br>조회 시각: ${esc(DATA.queried_at||"")} · 지자체 공시 및 검색으로 확인된 자료만 표시`;
   const all = projects();
   const ok = all.filter(p=>p._ok);
   const unv = all.length - ok.length;
