@@ -121,6 +121,12 @@ ul.plain{margin:6px 0 0;padding-left:18px}
     <label>지역 (시 단위)
       <input type="text" id="region" placeholder="경기도 광명시" value="경기도 광명시">
     </label>
+    <label>기간
+      <select id="preset"><option value="3">최근 3개월</option><option value="6">최근 6개월</option><option value="12" selected>최근 1년</option><option value="24">최근 2년</option><option value="36">최근 3년</option><option value="0">전체</option><option value="x">직접 지정</option></select>
+    </label>
+    <label>시작일<input type="date" id="dFrom"></label>
+    <label>종료일<input type="date" id="dTo"></label>
+    <label class="chk"><input type="checkbox" id="inclUndated"> 일자 미상 항목 포함</label>
     <label class="chk"><input type="checkbox" id="doNews" checked> 신문기사 포함</label>
     <label class="chk"><input type="checkbox" id="doAI" checked> AI 분석 요약</label>
     <button class="primary" id="run">수집·분석 시작</button>
@@ -178,6 +184,7 @@ $("file").addEventListener("change", async e => {
     if (Array.isArray(j.projects) || (j.official && Array.isArray(j.official.projects))) {
       DATA = j.official ? j : { region:j.region, queried_at:j.queried_at, official:j, news:j.news||[], ai:[], retrieved:j.retrieved||[] };
       if (DATA.region) $("region").value = DATA.region;
+      if (DATA.period) { $("dFrom").value = DATA.period.from||""; $("dTo").value = DATA.period.to||""; $("preset").value = "x"; }
       render(); log("저장된 결과를 불러왔습니다: " + (DATA.region||""));
     } else if (!key) log("인식 가능한 항목(api_key 또는 projects)이 없는 JSON입니다.", true);
   } catch(err){ log("JSON 읽기 실패: "+err.message, true); }
@@ -231,6 +238,43 @@ function parseJson(text){
   return JSON.parse(s.slice(a,b+1));
 }
 
+/* ---------- 기간 ---------- */
+const ymd = d => d.toISOString().slice(0,10);
+const todayStr = () => ymd(new Date());
+function applyPreset(){
+  const v=$("preset").value; if (v==="x") return;
+  const n=Number(v);
+  if (!n){ $("dFrom").value=""; $("dTo").value=""; return; }
+  const d=new Date(); d.setMonth(d.getMonth()-n);
+  $("dFrom").value=ymd(d); $("dTo").value=todayStr();
+}
+applyPreset();
+$("preset").addEventListener("change",()=>{applyPreset(); if(DATA) render();});
+["dFrom","dTo"].forEach(id=>$(id).addEventListener("input",()=>{$("preset").value="x"; if(DATA) render();}));
+$("inclUndated").addEventListener("input",()=>{ if(DATA) render(); });
+const getPeriod = () => ({from:$("dFrom").value||null, to:$("dTo").value||null});
+function periodText(){
+  const {from,to}=getPeriod();
+  if (!from && !to) return "기간 제한 없음(가장 최근 자료를 우선)";
+  return `${from||"처음"} ~ ${to||todayStr()}`;
+}
+function toRange(d){
+  d=String(d||"");
+  if (/^\d{4}-\d{2}-\d{2}/.test(d)) return [d.slice(0,10),d.slice(0,10)];
+  if (/^\d{4}-\d{2}$/.test(d)) return [d+"-01",d+"-31"];
+  if (/^\d{4}$/.test(d)) return [d+"-01-01",d+"-12-31"];
+  return null;
+}
+function inPeriod(d){
+  const {from,to}=getPeriod();
+  if (!from && !to) return true;
+  const r=toRange(d);
+  if (!r) return $("inclUndated").checked;
+  if (from && r[1]<from) return false;
+  if (to && r[0]>to) return false;
+  return true;
+}
+
 /* ---------- 프롬프트 ---------- */
 const RULES = `절대 규칙:
 - 실제로 검색·열람한 페이지에서 확인된 사실만 기록한다. 추정·보충·기억에 의한 값 생성 금지.
@@ -241,6 +285,8 @@ const RULES = `절대 규칙:
 function officialPrompt(region){ return {
  system: "너는 한국 도시정비사업(재건축·재개발·가로주택정비 등) 공시자료 조사원이다.\n"+RULES,
  user: `조사 지역: ${region}
+오늘 날짜: ${todayStr()}
+조사 기간: ${periodText()} — 이 기간에 고시·공고·게시된 자료만 수집하고, 기간 밖의 자료는 제외한다. 기간을 알 수 없으면 notice_date를 null로 둔다.
 
 해당 시(市)의 재건축·재개발 등 정비사업 현황을 지자체 공식 사이트 위주로 조사하라.
 우선 출처: ${region} 시청 홈페이지의 고시·공고, 도시계획·주택과 정비사업 안내, 해당 광역지자체(도)의 정비사업 정보, 도시정비 관련 공공 포털(go.kr, or.kr 도메인). 언론·블로그는 이 조사의 출처로 쓰지 마라.
@@ -271,7 +317,7 @@ function officialPrompt(region){ return {
 function newsPrompt(region){ return {
  system: "너는 한국 지역 부동산 뉴스 조사원이다.\n"+RULES.replace("지자체 공식 사이트 위주로","")+"\n- 기사 URL은 검색 결과에서 실제로 나온 것만 쓴다. 날짜·매체를 모르면 null.",
  user: `지역: ${region}
-최근 1년 이내 이 시(市)의 재건축·재개발·정비사업 관련 신문기사를 검색하라(예: "${region} 재건축", "${region} 재개발", "${region} 정비구역"). 다양한 매체에서 최대 15건.
+오늘 날짜: ${todayStr()}. 보도 기간: ${periodText()} — 이 기간에 보도된 기사만. 이 시(市)의 재건축·재개발·정비사업 관련 신문기사를 검색하라(예: "${region} 재건축", "${region} 재개발", "${region} 정비구역"). 다양한 매체에서 최대 15건.
 JSON으로만 답하라:
 {"articles":[{"title":"","outlet":"매체명 또는 null","date":"YYYY-MM-DD 또는 null","url":"","summary":"기사에서 확인된 내용만 1~2문장","project":"관련 사업장 이름 또는 null"}],"not_found":[""]}`};}
 
@@ -297,7 +343,7 @@ $("run").addEventListener("click", async () => {
     const r1 = await callClaude({...p1, useTools:true, maxTokens:16000, label:"공식 자료 조사"});
     let official; try { official = parseJson(r1.text); } catch(e){ log("공식 자료 응답 파싱 실패: "+e.message, true); log(r1.text.slice(0,500)); throw e; }
     let retrieved = r1.urls, news = [], newsNF = [];
-    DATA = {region, queried_at:new Date().toISOString(), official, news, newsNotFound:newsNF, ai:null, retrieved};
+    DATA = {region, queried_at:new Date().toISOString(), period:getPeriod(), official, news, newsNotFound:newsNF, ai:null, retrieved};
     render();
     if ($("doNews").checked) {
       const p2 = newsPrompt(region);
@@ -372,7 +418,8 @@ function normStage(s){
   return "미확인";
 }
 function normType(t){ t=String(t||""); return /재건축/.test(t)?"재건축":/재개발/.test(t)?"재개발":/가로/.test(t)?"가로주택정비":"기타"; }
-function projects(){
+function projects(){ return rawProjects().filter(p=>inPeriod(p.notice_date)); }
+function rawProjects(){
   const set = new Set((DATA.retrieved||[]).map(normUrl));
   return ((DATA.official && DATA.official.projects)||[]).map(p=>{
     const url = safeUrl(p.source_url);
@@ -393,6 +440,7 @@ function buildFacts(D){
     counts_by_stage: Object.fromEntries(count(ps,p=>p._stage)),
     counts_by_type: Object.fromEntries(count(ps,p=>p._type)),
     counts_by_dong: Object.fromEntries(count(ps,p=>p.dong)),
+    period: periodText(),
     unverified_count: projects().filter(p=>!p._ok).length,
     not_found: (D.official&&D.official.not_found)||[]
   };
@@ -413,11 +461,12 @@ function barChart(entries, color, total){
 }
 const TYPE_COLOR = {"재건축":"var(--s1)","재개발":"var(--s2)","가로주택정비":"var(--s3)","기타":"var(--text2)"};
 
+function newsList(){ return (DATA.news||[]).filter(n=>inPeriod(n.date)); }
 function render(){
   if (!DATA) return;
   $("out").classList.remove("hidden");
   ["save","png","pdf"].forEach(id=>$(id).disabled=false);
-  $("outHead").innerHTML = `<b style="font-size:18px;color:var(--text)">${esc(DATA.region||"")} 재건축·재개발 공시정보</b><br>조회 시각: ${esc(DATA.queried_at||"")} · 지자체 공시 및 검색으로 확인된 자료만 표시`;
+  $("outHead").innerHTML = `<b style="font-size:18px;color:var(--text)">${esc(DATA.region||"")} 재건축·재개발 공시정보</b><br>조회 시각: ${esc(DATA.queried_at||"")} · 표시 기간: ${esc(periodText())}${$("inclUndated").checked?" (일자 미상 포함)":""} · 지자체 공시 및 검색으로 확인된 자료만 표시`;
   const all = projects();
   const ok = all.filter(p=>p._ok);
   const unv = all.length - ok.length;
@@ -429,7 +478,8 @@ function render(){
     [unv,"미검증(근거 부족)"],
     [hh.length? hh.reduce((a,b)=>a+b,0).toLocaleString():"–","세대수 합계(공개분 "+hh.length+"건)"],
     [officialN+"/"+ok.length,"공공 도메인(go.kr·or.kr) 출처"],
-    [(DATA.news||[]).length,"신문기사"]
+    [newsList().length,"신문기사"],
+    [(rawProjects().length-all.length)+" / "+((DATA.news||[]).length-newsList().length),"기간 밖·일자 미상 제외(사업장 / 기사)"]
   ].map(([b,s])=>`<div class="kpi"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
 
   const ai = DATA.ai;
@@ -456,7 +506,7 @@ function render(){
   renderTable();
 
   // 뉴스
-  const nn = DATA.news||[];
+  const nn = newsList();
   const nset = new Set((DATA.retrieved||[]).map(normUrl));
   $("news").innerHTML = nn.length ? nn.map(n=>{
     const u=safeUrl(n.url); const vf = u && nset.has(normUrl(u));
