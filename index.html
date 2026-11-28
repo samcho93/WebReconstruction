@@ -106,13 +106,13 @@ ul.plain{margin:6px 0 0;padding-left:18px}
       <input type="text" id="model" value="claude-sonnet-5-5">
     </label>
     <label>저장된 JSON 열기 (결과 보기 / API 키)
-      <input type="file" id="file" accept=".json,application/json">
+      <input type="file" id="file" accept=".json,.txt,application/json">
     </label>
   </div>
   <div class="row" style="margin-top:8px">
     <label class="chk"><input type="checkbox" id="remember"> 이 브라우저에 API 키 저장(localStorage)</label>
   </div>
-  <div class="note" style="margin-top:6px">JSON 파일에 <code>{"api_key":"sk-ant-..."}</code> 형태가 있으면 키로, <code>projects</code> 배열이 있는 저장 결과면 바로 시각화합니다. 키는 브라우저에서 api.anthropic.com으로만 전송됩니다. 공용 PC에서는 저장하지 마세요.</div>
+  <div class="note" style="margin-top:6px">JSON 안에 <code>sk-ant-</code>로 시작하는 값이 있으면(필드 이름 무관) 키로 읽어 이 브라우저에 저장하고, <code>projects</code> 배열이 있는 저장 결과면 바로 시각화합니다. 키는 브라우저에서 api.anthropic.com으로만 전송됩니다. 공용 PC에서는 저장하지 마세요.</div>
 </section>
 
 <section class="card noprint">
@@ -174,19 +174,29 @@ let DATA = null;       // {region, queried_at, official:{...}, news:[...], ai:[.
 try { const k = localStorage.getItem("rd_key"); if (k) { $("key").value = k; $("remember").checked = true; } } catch(e){}
 function log(msg, isErr){ const d=$("log"); d.innerHTML += (isErr?'<span class="err">':'<span>')+esc(msg)+"</span>\n"; d.scrollTop=d.scrollHeight; }
 
+function findKey(o){
+  if (typeof o==="string") { const m=o.match(/sk-ant-[A-Za-z0-9_\-]+/); return m?m[0]:null; }
+  if (o && typeof o==="object") for (const v of Object.values(o)) { const r=findKey(v); if (r) return r; }
+  return null;
+}
 $("file").addEventListener("change", async e => {
   const f = e.target.files[0]; if (!f) return;
   try {
-    const j = JSON.parse(await f.text());
-    const key = j.api_key || j.apiKey || j.ANTHROPIC_API_KEY;
-    if (key) { $("key").value = key; log("JSON에서 API 키를 읽었습니다."); }
+    const raw = await f.text();
+    const j = JSON.parse(raw.replace(/^\ufeff/,""));
+    const key = findKey(j) || ((raw.match(/sk-ant-[A-Za-z0-9_\-]+/)||[])[0]);
+    if (key) {
+      $("key").value = key; $("remember").checked = true;
+      try { localStorage.setItem("rd_key", key); } catch(e){}
+      log("JSON에서 sk-ant 키를 읽어 저장했습니다: "+key.slice(0,10)+"…");
+    }
     if (j.model) $("model").value = j.model;
     if (Array.isArray(j.projects) || (j.official && Array.isArray(j.official.projects))) {
       DATA = j.official ? j : { region:j.region, queried_at:j.queried_at, official:j, news:j.news||[], ai:[], retrieved:j.retrieved||[] };
       if (DATA.region) $("region").value = DATA.region;
       if (DATA.period) { $("dFrom").value = DATA.period.from||""; $("dTo").value = DATA.period.to||""; $("preset").value = "x"; }
       render(); log("저장된 결과를 불러왔습니다: " + (DATA.region||""));
-    } else if (!key) log("인식 가능한 항목(api_key 또는 projects)이 없는 JSON입니다.", true);
+    } else if (!key) log("sk-ant로 시작하는 키나 projects 배열이 없는 JSON입니다.", true);
   } catch(err){ log("JSON 읽기 실패: "+err.message, true); }
 });
 
